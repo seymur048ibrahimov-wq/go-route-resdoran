@@ -1058,6 +1058,38 @@ input,select,textarea{font-family:inherit;}
 }
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important;}}
 </style>
+<script>
+/* Girişdən sonra bildiriş icazəsi pəncərəsi. İcazə pəncərəsini brauzer yalnız toxunuşla açır. */
+window.__pushGate = function (enable) {
+  if (!("Notification" in window)) return;
+  if (Notification.permission === "granted") { enable(false); return; }
+  if (document.getElementById("pushGate") || !document.body) return;
+  var box = document.createElement("div");
+  box.id = "pushGate";
+  box.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:20px;";
+  box.innerHTML = '<div style="background:#fff;color:#111;border-radius:20px;padding:24px;max-width:340px;width:100%;text-align:center;font-family:system-ui,sans-serif;">'
+    + '<div style="font-size:44px;">🔔</div>'
+    + '<div style="font-size:19px;font-weight:700;margin:8px 0;">Bildirişləri aktiv edin</div>'
+    + '<div id="pushGateText" style="font-size:14px;line-height:1.45;margin-bottom:16px;">Yeni sifarişləri tətbiq bağlı olanda da qaçırmayın.</div>'
+    + '<button id="pushGateOn" style="width:100%;padding:14px;border:0;border-radius:12px;background:#111;color:#fff;font-size:16px;font-weight:700;">Aktiv et</button>'
+    + '<button id="pushGateLater" style="width:100%;padding:10px;margin-top:6px;border:0;background:none;color:#777;font-size:14px;">Sonra</button></div>';
+  document.body.appendChild(box);
+  var text = box.querySelector("#pushGateText"), on = box.querySelector("#pushGateOn");
+  function blocked() {
+    text.textContent = "Bildiriş icazəsi bağlıdır. Telefonda Ayarlar → Tətbiqlər → Go Route Restoran (alınmasa Chrome) → Bildirişlər bölməsindən açın, sonra «Yoxla» basın.";
+    on.textContent = "Yoxla";
+  }
+  if (Notification.permission === "denied") blocked();
+  box.querySelector("#pushGateLater").onclick = function () { box.remove(); };
+  on.onclick = function () {
+    Promise.resolve(Notification.permission === "default" ? Notification.requestPermission() : Notification.permission)
+      .then(function () {
+        if (Notification.permission === "granted") { box.remove(); enable(true); }
+        else if (Notification.permission === "denied") blocked();
+      });
+  };
+};
+</script>
 </head>
 <body>
 
@@ -1446,11 +1478,7 @@ window.installApp = async function(){
       if (interactive) say("⏳ Bildirişlər qoşulur…");
       let perm = Notification.permission;
       if (perm === "default") {
-        if (!interactive) {
-          /* İlk giriş: icazəni ilk toxunuşda özümüz soruşuruq */
-          if (!window.__pushArmed) { window.__pushArmed = true; document.addEventListener("click", () => { window.__pushArmed = false; if (Notification.permission === "default") window.initPush(true); }, { once: true, capture: true }); }
-          return;
-        }
+        if (!interactive) return; /* icazəni __pushGate pəncərəsi soruşur */
         perm = await Notification.requestPermission();
       }
       const el = document.getElementById("accPush");
@@ -1969,7 +1997,7 @@ window.installApp = async function(){
     paintAccount();
     onSnapshot(doc(db, "restaurants", user.uid), (s) => { if(s.exists()){ currentUserData = s.data(); window.__staffCanAuto = currentUserData.staffCanAuto; paintAccount(); } });
     loadOrders(); listenNotifications(user);
-    window.initPush(false);
+    window.__pushGate((tapped) => window.initPush(tapped));
     unlockSound(false);
     setTimeout(() => { if(!Snd.ctx() || Snd.ctx().state !== "running") document.getElementById("soundBar").classList.add("show"); }, 1500);
   });
