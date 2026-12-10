@@ -1428,7 +1428,7 @@ window.installApp = async function(){
     projectId: "bkaugo",
     storageBucket: "bkaugo.firebasestorage.app",
     messagingSenderId: "568740538737",
-    appId: "1:568740538737:web:9b2ab40d0b728789a1aed0",
+    appId: "1:568740538737:web:6af28dab5d9c536da1aed0",
     measurementId: "G-44T95W0PSX"
   };
   /* Ayrı ad: eyni telefonda müştəri/kuryer tətbiqi ilə giriş qarışmasın */
@@ -1445,7 +1445,14 @@ window.installApp = async function(){
       if (!auth.currentUser) { say("Əvvəlcə daxil olun"); return; }
       if (interactive) say("⏳ Bildirişlər qoşulur…");
       let perm = Notification.permission;
-      if (perm === "default") { if (!interactive) return; perm = await Notification.requestPermission(); }
+      if (perm === "default") {
+        if (!interactive) {
+          /* İlk giriş: icazəni ilk toxunuşda özümüz soruşuruq */
+          if (!window.__pushArmed) { window.__pushArmed = true; document.addEventListener("click", () => { window.__pushArmed = false; if (Notification.permission === "default") window.initPush(true); }, { once: true, capture: true }); }
+          return;
+        }
+        perm = await Notification.requestPermission();
+      }
       const el = document.getElementById("accPush");
       if (perm !== "granted") { if(el) el.textContent = "Bağlıdır — açmaq üçün toxunun"; say("🔕 İcazə bağlıdır: Telefon Ayarlar → Tətbiqlər → Chrome/Go Route Restoran → Bildirişlər"); return; }
       const reg = (await (window.__swReady || Promise.resolve(null))) || await navigator.serviceWorker.register("./sw.js", { scope: "./" });
