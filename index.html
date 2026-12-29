@@ -1669,6 +1669,7 @@ window.installApp = async function(){
       ${extra}
       <div class="ord-sum"><div class="t">Cəmi (məhsullar)</div><div class="v">${orderTotal(o).toFixed(2)} AZN</div></div>
       ${o.couponCode ? `<div class="ord-sub">🎁 Kupon: ${esc(o.couponCode)}</div>` : ""}
+      ${o.scheduledFor ? `<div class="ord-sub" style="color:#ffb24d;font-weight:800;">⏰ Vaxtlı sifariş: ${new Date(Number(o.scheduledFor)).toLocaleString("az-AZ", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"})}</div>` : ""}
       ${o.paymentMethodLabel ? `<div class="ord-sub">💳 ${esc(o.paymentMethodLabel)}</div>` : ""}
       ${act ? `<div class="ord-act">${act}</div>` : ""}
       <div class="ord-act" style="padding-top:0">${geoOk && b !== "done" ? `<button class="btn k sm" onclick="toggleOrderMap('${id}')">🗺 Xəritə</button>` : ""}<button class="btn k sm" onclick="printTicket('${id}')">🖨️ Çek</button></div>
@@ -1801,7 +1802,7 @@ window.installApp = async function(){
     const inc = document.getElementById("incoming");
     if(!pend.length){ inc.classList.remove("show"); Snd.stopLoop(); window.__incId = null; return; }
     const o = pend[0];
-    if(CFG.autoAccept && !window.__testMode && !(currentUserData && currentUserData.staffCanAuto === false)){
+    if(CFG.autoAccept && !o.scheduledFor && !window.__testMode && !(currentUserData && currentUserData.staffCanAuto === false)){
       if(!window.__autoBusy){ window.__autoBusy = true; Snd.order(); acceptOrder(o.id, defPrep()).finally(() => { window.__autoBusy = false; }); toast("⚡ Avtomatik qəbul edildi · " + defPrep() + " dəq"); }
       return;
     }
