@@ -1452,7 +1452,7 @@ window.installApp = async function(){
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js";
   import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-auth.js";
-  import { getFirestore, collection, addDoc, setDoc, doc, onSnapshot, getDoc, updateDoc, deleteDoc, query, where } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js";
+  import { getFirestore, collection, addDoc, setDoc, doc, onSnapshot, getDoc, updateDoc, deleteDoc, query, where, runTransaction, arrayUnion } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js";
 
   const firebaseConfig = {
     apiKey: "AIzaSyBQIDfObXpxNa1hVAYDmigSi9u49y_BJQc",
@@ -1487,7 +1487,7 @@ window.installApp = async function(){
       await navigator.serviceWorker.ready;
       const token = await msgMod.getToken(msgMod.getMessaging(app), { serviceWorkerRegistration: reg });
       if (token) {
-        await setDoc(doc(db, "restaurants", auth.currentUser.uid), { fcmToken: token, fcmTokenUpdatedAt: Date.now() }, { merge: true });
+        await setDoc(doc(db, "restaurants", auth.currentUser.uid), { fcmToken: token, fcmTokens: arrayUnion(token), fcmTokenUpdatedAt: Date.now() }, { merge: true });
         if(el) el.textContent = "Aktivdir ✅";
         say("🔔 Bildirişlər aktivdir");
       }
@@ -1876,9 +1876,13 @@ window.installApp = async function(){
     if(!orderId) return;
     try{
       showLoading(); Snd.stopLoop();
-      const cur = await getDoc(doc(db, "orders", orderId));
-      if(!cur.exists() || cur.data().status !== "preparing") return toast("Bu sifariş artıq ləğv edilib və ya dəyişib");
-      await updateDoc(doc(db, "orders", orderId), { restaurantAccepted: true, progress: 20, prepMinutes: prepMinutes || 15, restaurantAcceptedAt: Date.now() });
+      const ok = await runTransaction(db, async (tx) => {
+        const ref = doc(db, "orders", orderId), cur = await tx.get(ref);
+        if(!cur.exists() || cur.data().status !== "preparing" || cur.data().restaurantAccepted === true) return false;
+        tx.update(ref, { restaurantAccepted: true, progress: 20, prepMinutes: prepMinutes || 15, restaurantAcceptedAt: Date.now() });
+        return true;
+      });
+      if(!ok) return toast("Bu sifariş artıq ləğv edilib və ya dəyişib");
       toast("✅ Qəbul edildi · " + (prepMinutes || 15) + " dəq");
       if(window.__autoPrint) setTimeout(() => printTicket(orderId), 400);
       setOrderFilter("prep");
@@ -1928,9 +1932,13 @@ window.installApp = async function(){
     if(!orderId || !confirm("Bu sifarişi ləğv etmək istədiyinizə əminsiniz?")) return;
     try{
       showLoading();
-      const cur = await getDoc(doc(db, "orders", orderId));
-      if(cur.exists() && ["courier_accepted", "collected", "delivered", "cancelled"].includes(cur.data().status)) return toast("Bu sifarişi artıq ləğv etmək olmaz");
-      await updateDoc(doc(db, "orders", orderId), { status: "cancelled", progress: 0, cancelReason: "Restoran tərəfindən ləğv edildi", cancelledAt: Date.now() });
+      const ok = await runTransaction(db, async (tx) => {
+        const ref = doc(db, "orders", orderId), cur = await tx.get(ref);
+        if(!cur.exists() || ["courier_accepted", "collected", "delivered", "cancelled"].includes(cur.data().status)) return false;
+        tx.update(ref, { status: "cancelled", progress: 0, cancelReason: "Restoran tərəfindən ləğv edildi", cancelledAt: Date.now() });
+        return true;
+      });
+      if(!ok) return toast("Bu sifarişi artıq ləğv etmək olmaz");
       toast("Sifariş ləğv edildi");
     }catch(e){ toast("Xəta: " + e.message); } finally{ hideLoading(); }
   };
